@@ -210,10 +210,10 @@ def main() -> int:
     wt_path = ensure_worktree(repo, branch, name, base_branch)
     created = (wt_path / ".worktree-ports.json").exists() is False
 
+    copied = sync_env_files(repo, wt_path)
     ports = find_next_ports(repo, app_base, db_base, redis_base, stride)
     (wt_path / ".worktree-ports.json").write_text(json.dumps(ports, indent=2), encoding="utf-8")
 
-    copied = sync_env_files(repo, wt_path)
     install_status = install_dependencies_if_requested(wt_path, install_deps)
 
     result = WorktreeResult(

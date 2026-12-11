@@ -16,7 +16,7 @@ SPEC.loader.exec_module(MODULE)
 class WorktreeEnvSyncTest(unittest.TestCase):
     def test_linked_destination_does_not_change_external_file(self):
         with tempfile.TemporaryDirectory() as root:
-            root = Path(root)
+            root = Path(root).resolve()
             src, dst = root / "src", root / "dst"
             src.mkdir()
             dst.mkdir()
@@ -31,7 +31,7 @@ class WorktreeEnvSyncTest(unittest.TestCase):
 
     def test_copy_failure_preserves_previous_environment(self):
         with tempfile.TemporaryDirectory() as root:
-            root = Path(root)
+            root = Path(root).resolve()
             src, dst = root / "src", root / "dst"
             src.mkdir()
             dst.mkdir()
