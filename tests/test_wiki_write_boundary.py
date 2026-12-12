@@ -56,6 +56,19 @@ class WikiWriteBoundaryTest(unittest.TestCase):
                 script.main()
             self.assertEqual(index.read_text(encoding="utf-8"), "keep")
 
+    def test_index_replacement_keeps_existing_permissions(self):
+        script = load("update_index")
+        with tempfile.TemporaryDirectory() as root:
+            vault = Path(root) / "vault"
+            (vault / "wiki").mkdir(parents=True)
+            index = vault / "wiki/index.md"
+            index.write_text("old", encoding="utf-8")
+            index.chmod(0o644)
+            with patch.object(sys, "argv", ["update_index.py", "--vault", str(vault)]), contextlib.redirect_stdout(io.StringIO()):
+                script.main()
+            self.assertNotEqual(index.read_text(encoding="utf-8"), "old")
+            self.assertEqual(index.stat().st_mode & 0o777, 0o644)
+
 
 if __name__ == "__main__":
     unittest.main()

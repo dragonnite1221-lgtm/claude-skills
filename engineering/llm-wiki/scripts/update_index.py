@@ -178,6 +178,7 @@ def main():
         fd, staged = tempfile.mkstemp(prefix=".index.", dir=wiki)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
+        os.chmod(staged, index_path.stat().st_mode & 0o777 if index_path.exists() else 0o644)
         if index_path.is_symlink():
             raise OSError(f"unsafe wiki index destination: {index_path}")
         os.replace(staged, index_path)
