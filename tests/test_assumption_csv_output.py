@@ -1,11 +1,13 @@
 """Assumption plans retain CSV field boundaries and multiline content."""
 import csv
+import importlib.util
 import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "product-team/product-discovery/scripts/assumption_mapper.py"
 HEADER = ["rank", "priority_score", "category", "risk", "certainty", "test", "assumption"]
@@ -75,6 +77,24 @@ class AssumptionCsvTests(unittest.TestCase):
         rows = self.run_plan(["--assumption", '|기타 "분류", custom|.5|.2'])
         self.assertEqual(rows[0][-1], "")
         self.assertEqual(rows[0][2], '기타 "분류", custom')
+
+    def test_newline_translating_stdout_keeps_single_crlf(self):
+        spec = importlib.util.spec_from_file_location("assumption_mapper_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        buffer = io.BytesIO()
+        stream = io.TextIOWrapper(buffer, encoding="utf-8", newline="\r\n", write_through=True)
+        argv = ["assumption_mapper.py", "--assumption", "First\nsecond|viability|1|0"]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "stdout", stream):
+            self.assertEqual(module.main(), 0)
+        stream.flush()
+        output = buffer.getvalue()
+        self.assertNotIn(b"\r\r\n", output)
+        title, data = output.decode("utf-8").split("\n", 1)
+        self.assertEqual(title, "prioritized_assumption_test_plan")
+        rows = list(csv.reader(io.StringIO(data, newline="")))
+        self.assertEqual(rows[0], HEADER)
+        self.assertEqual([row[-1] for row in rows[1:]], ["First\nsecond"])
 
 
 if __name__ == "__main__":

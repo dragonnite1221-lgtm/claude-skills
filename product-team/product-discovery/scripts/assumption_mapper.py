@@ -108,6 +108,8 @@ def main() -> int:
 
     assumptions.sort(key=lambda item: item.priority_score, reverse=True)
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(newline="")  # csv.writer emits its own \r\n
     print("prioritized_assumption_test_plan")
     writer = csv.writer(sys.stdout)
     writer.writerow(["rank", "priority_score", "category", "risk", "certainty", "test", "assumption"])
