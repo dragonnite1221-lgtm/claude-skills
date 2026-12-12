@@ -343,7 +343,7 @@ class DependencyScanner:
                     if path == '':  # Skip root package
                         continue
                     
-                    name = pkg_info.get('name') or path.rsplit('node_modules/', 1)[-1]
+                    name = pkg_info.get('name') or (path.rsplit('node_modules/', 1)[-1] if 'node_modules/' in path else path.split('/')[-1])
                     version = pkg_info.get('version', '')
                     
                     dep = Dependency(

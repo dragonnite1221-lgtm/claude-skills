@@ -34,6 +34,17 @@ class LockIdentityTests(unittest.TestCase):
         self.assertEqual([p.name for p in parsed], ['@actual/pkg', '@workspace/local'])
         self.assertEqual([p.version for p in parsed], ['2.0.0', '3.0.0'])
 
+    def test_unnamed_workspace_keeps_basename_and_advisory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'package-lock.json'
+            file.write_text(json.dumps({'lockfileVersion': 3, 'packages': {
+                'packages/lodash': {'version': '4.17.20'},
+                'node_modules/lodash': {'resolved': 'packages/lodash', 'link': True}}}))
+            report = MODULE.DependencyScanner().scan_project(directory)
+            self.assertEqual([d.name for d in report['dependencies']], ['lodash', 'lodash'])
+            self.assertEqual(report['dependencies'][0].version, '4.17.20')
+            self.assertGreater(report['vulnerabilities_found'], 0)
+
     def test_root_skipped_and_description_preserved(self):
         parsed = self.parse({'': {'name': 'root', 'version': '1'},
                             'node_modules/plain': {'version': '1.0.0', 'description': 'description'}})
