@@ -30,3 +30,22 @@ chmod +x "$tmp/bin/mktemp"
 printf 'old\n' > "$tmp/dest/demo/sentinel"
 PATH="$tmp/bin:$PATH" CODEX_SKILLS_DIR="$tmp/dest" bash "$tmp/repo/scripts/codex-install.sh" --all >/dev/null 2>&1 || true
 [[ $(cat "$tmp/dest/demo/sentinel") == old ]]
+
+# A staged copy can succeed but moving it into place can still fail.
+# Stub only that one move; real Bash moves the previous directory back.
+mkdir -p "$tmp/fail-activation"
+cat > "$tmp/fail-activation/mv" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$2" == */skill ]]; then
+    exit 73
+fi
+exec /bin/mv "$@"
+EOF
+chmod +x "$tmp/fail-activation/mv"
+printf 'restored\n' > "$tmp/dest/demo/sentinel"
+if PATH="$tmp/fail-activation:$PATH" CODEX_SKILLS_DIR="$tmp/dest" \
+    bash "$tmp/repo/scripts/codex-install.sh" --skill demo >/dev/null 2>&1; then
+    echo 'Expected staged activation to fail' >&2
+    exit 1
+fi
+[[ $(cat "$tmp/dest/demo/sentinel") == restored ]]
