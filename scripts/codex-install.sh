@@ -151,7 +151,10 @@ install_skill() {
 
     # Prepare the complete replacement before moving the existing skill.
     local stage_dir
-    stage_dir=$(mktemp -d "$CODEX_SKILLS_DIR/.codex-install.XXXXXX")
+    if ! stage_dir=$(mktemp -d "$CODEX_SKILLS_DIR/.codex-install.XXXXXX"); then
+        print_error "Could not create staging directory; existing skill retained: $skill_name"
+        return 1
+    fi
     if ! cp -rL "$skill_src" "$stage_dir/skill"; then
         rm -rf -- "$stage_dir"
         print_error "Copy failed; existing skill retained: $skill_name"

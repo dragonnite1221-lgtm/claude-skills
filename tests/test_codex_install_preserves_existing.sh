@@ -21,3 +21,12 @@ rm "$tmp/repo/.codex/skills/demo/broken"
 CODEX_SKILLS_DIR="$tmp/dest" bash "$tmp/repo/scripts/codex-install.sh" --skill demo >/dev/null
 [[ $(cat "$tmp/dest/demo/SKILL.md") == new ]]
 [[ ! -e "$tmp/dest/demo/sentinel" ]]
+
+# A staging directory that cannot be created must not touch the old skill,
+# including under --all, where install_skill runs with errexit suspended.
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/bin/mktemp"
+chmod +x "$tmp/bin/mktemp"
+printf 'old\n' > "$tmp/dest/demo/sentinel"
+PATH="$tmp/bin:$PATH" CODEX_SKILLS_DIR="$tmp/dest" bash "$tmp/repo/scripts/codex-install.sh" --all >/dev/null 2>&1 || true
+[[ $(cat "$tmp/dest/demo/sentinel") == old ]]
