@@ -69,6 +69,15 @@ class MarpCodeFenceTests(unittest.TestCase):
                 self.assertIn('\n---\n\n## One\nA', result)
                 self.assertIn('\n---\n\n## Two\nB', result)
 
+    def test_list_item_fence_measures_tab_indentation_in_columns(self):
+        for block in ['- ```python\n\tprint(1)\n  ```', '- ```python\n  print(1)\n\t```',
+                      '1. ~~~text\n\t## comment\n \t~~~']:
+            with self.subTest(block=block):
+                result = MODULE.to_marp('# T\n\n' + block + '\n\n## One\nA\n\n## Two\nB', 'default')
+                self.assertIn(block, result)
+                self.assertIn('\n---\n\n## One\nA', result)
+                self.assertIn('\n---\n\n## Two\nB', result)
+
     def test_list_item_fence_ends_with_its_item(self):
         result = MODULE.to_marp('- ```python\n  ## code\n\n## Outside\nBody', 'default')
         self.assertIn('- ```python\n  ## code', result)

@@ -33,6 +33,29 @@ def strip_frontmatter(text: str) -> str:
     return FRONTMATTER_RE.sub("", text, count=1)
 
 
+def _indent_width(line: str) -> int:
+    """Leading-whitespace width in Markdown columns (tab stops every 4)."""
+    width = 0
+    for char in line:
+        if char == " ":
+            width += 1
+        elif char == "\t":
+            width += 4 - width % 4
+        else:
+            break
+    return width
+
+
+def _drop_columns(line: str, columns: int) -> str:
+    """Remove up to `columns` columns of leading indentation, expanding tabs."""
+    width = 0
+    for index, char in enumerate(line):
+        if width >= columns or char not in " \t":
+            return " " * (width - columns if width > columns else 0) + line[index:]
+        width += 1 if char == " " else 4 - width % 4
+    return ""
+
+
 def to_marp(text: str, theme: str) -> str:
     body = strip_frontmatter(text)
     # Turn each "## " into a new slide separator.
@@ -48,11 +71,11 @@ def to_marp(text: str, theme: str) -> str:
             # A fence opened inside a list item ends with that item: a non-blank
             # line indented less than the item's content leaves the code block.
             base = fence[2]
-            if base and source.strip() and len(source) - len(source.lstrip(" ")) < base:
+            if base and source.strip() and _indent_width(source) < base:
                 fence = None
             else:
                 out.append(line)
-                closer = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", source[base:])
+                closer = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", _drop_columns(source, base))
                 if closer and closer[1][0] == fence[0] and len(closer[1]) >= fence[1] and not closer[2].strip(" \t"):
                     fence = None
                 continue
