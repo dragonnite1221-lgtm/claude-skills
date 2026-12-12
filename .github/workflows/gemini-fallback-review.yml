@@ -1,3 +1,4 @@
+---
 name: Gemini fallback review
 
 # When the Codex review bot reports that its usage limit is exhausted,
@@ -5,7 +6,7 @@ name: Gemini fallback review
 # Optional: set secret GEMINI_TRIGGER_TOKEN (a PAT) if Gemini ignores comments
 # posted by github-actions[bot].
 
-on:
+"on":
   issue_comment:
     types: [created]
 
