@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'project-management/confluence-expert/scripts/space_structure_generator.py'
 SPEC = importlib.util.spec_from_file_location('space_permission_isolation', SCRIPT)
@@ -59,6 +60,13 @@ class PermissionIsolationTests(unittest.TestCase):
                 self.assertEqual(result['team_type'], kind)
                 self.assertEqual(result['permissions'], SPACE.PERMISSION_TEMPLATES[kind])
                 self.assertIsNot(result['permissions'], SPACE.PERMISSION_TEMPLATES[kind])
+
+    def test_type_without_permission_template_falls_back_to_project(self):
+        with mock.patch.dict(SPACE.TEAM_TYPE_SECTIONS, {'design': []}):
+            result = SPACE.generate_space_structure({'type': 'design'})
+        self.assertEqual(result['team_type'], 'design')
+        self.assertEqual(result['permissions'], SPACE.PERMISSION_TEMPLATES['project'])
+        self.assertIsNot(result['permissions'], SPACE.PERMISSION_TEMPLATES['project'])
 
     def test_input_and_page_templates_are_preserved(self):
         data = {'name': 'Example Team', 'type': 'engineering', 'projects': ['One', {'name': 'Two'}]}

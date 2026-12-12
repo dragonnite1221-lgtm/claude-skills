@@ -288,8 +288,8 @@ def generate_space_structure(team_info: Dict[str, Any]) -> Dict[str, Any]:
             })
         page_tree.append(project_section)
 
-    # Get permissions
-    permissions = {key: list(value) for key, value in PERMISSION_TEMPLATES[team_type].items()}
+    permission_template = PERMISSION_TEMPLATES.get(team_type, PERMISSION_TEMPLATES["project"])
+    permissions = {key: list(value) for key, value in permission_template.items()}
 
     # Generate label taxonomy
     all_labels = set()
