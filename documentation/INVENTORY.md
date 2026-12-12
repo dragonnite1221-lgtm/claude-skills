@@ -7,7 +7,7 @@
 | Metric | Count |
 |--------|-------|
 | Skills (total) | 239 |
-| Python tools (tracked `*.py`) | 394 |
+| Python tools (tracked `*.py`) | 409 |
 | Agents (`agents/**/*.md`) | 30 |
 | Slash commands (`commands/**/*.md`) | 29 |
 | Gemini mirror skill links | 239 |
@@ -25,4 +25,3 @@
 | product | 17 |
 | project-management | 9 |
 | ra-qm | 14 |
-
