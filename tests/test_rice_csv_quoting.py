@@ -1,6 +1,7 @@
 """RICE CSV output must preserve quoted fields and prioritized values."""
 
 import csv
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "product-team/product-manager-toolkit/scripts/rice_prioritizer.py"
@@ -80,6 +82,28 @@ class RiceCsvQuotingTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--output", result.stdout)
+
+    def test_newline_translating_stdout_keeps_single_crlf(self):
+        spec = importlib.util.spec_from_file_location("rice_prioritizer_under_test", SOURCE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        source = self.feature("Line one\nLine two", "Paragraph")
+        buffer = io.BytesIO()
+        stream = io.TextIOWrapper(buffer, encoding="utf-8", newline="\r\n", write_through=True)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "features.csv"
+            with path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS)
+                writer.writeheader()
+                writer.writerow(source)
+            argv = ["rice_prioritizer.py", str(path), "--output", "csv"]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "stdout", stream):
+                module.main()
+        stream.flush()
+        output = buffer.getvalue()
+        self.assertNotIn(b"\r\r\n", output)
+        rows = list(csv.DictReader(io.StringIO(output.decode("utf-8"), newline="")))
+        self.assertEqual([{key: row[key] for key in FIELDS} for row in rows], [source])
 
 
 if __name__ == "__main__":
