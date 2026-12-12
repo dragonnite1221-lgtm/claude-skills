@@ -43,14 +43,24 @@ def to_marp(text: str, theme: str) -> str:
     seen_h1 = False
     fence = None
     for index, line in enumerate(lines):
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", first_line if index == 0 else line)
+        source = first_line if index == 0 else line
         if fence:
-            out.append(line)
-            if marker and marker[1][0] == fence[0] and len(marker[1]) >= fence[1] and not marker[2].strip(" \t"):
+            # A fence opened inside a list item ends with that item: a non-blank
+            # line indented less than the item's content leaves the code block.
+            base = fence[2]
+            if base and source.strip() and len(source) - len(source.lstrip(" ")) < base:
                 fence = None
-            continue
-        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
-            fence = (marker[1][0], len(marker[1]))
+            else:
+                out.append(line)
+                closer = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", source[base:])
+                if closer and closer[1][0] == fence[0] and len(closer[1]) >= fence[1] and not closer[2].strip(" \t"):
+                    fence = None
+                continue
+        # Openers may follow a list marker (e.g. "- ```python"); remember the
+        # item's content indent so the indented closer is matched to them.
+        marker = re.match(r"^((?: {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})?)( {0,3})(`{3,}|~{3,})(.*)$", source)
+        if marker and (marker[3][0] == "~" or "`" not in marker[4]):
+            fence = (marker[3][0], len(marker[3]), len(marker[1]))
             out.append(line)
             continue
         if line.startswith("# ") and not seen_h1:

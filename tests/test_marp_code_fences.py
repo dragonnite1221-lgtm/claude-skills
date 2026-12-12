@@ -58,6 +58,22 @@ class MarpCodeFenceTests(unittest.TestCase):
         self.assertIn('\n---\n\n## Real heading', invalid)
         self.preserved_block('~~~info`ok\n## Code\n~~~')
 
+    def test_list_item_fence_closes_before_later_headings(self):
+        for opener, indent in [('- ```python', '  '), ('1. ~~~text', '   '), ('* ```', '  ')]:
+            with self.subTest(opener=opener):
+                fence = opener.split()[-1][:3]
+                block = opener + '\n' + indent + '## comment\n' + indent + fence
+                source = '# T\n\n' + block + '\n\n## One\nA\n\n## Two\nB'
+                result = MODULE.to_marp(source, 'default')
+                self.assertIn(block, result)
+                self.assertIn('\n---\n\n## One\nA', result)
+                self.assertIn('\n---\n\n## Two\nB', result)
+
+    def test_list_item_fence_ends_with_its_item(self):
+        result = MODULE.to_marp('- ```python\n  ## code\n\n## Outside\nBody', 'default')
+        self.assertIn('- ```python\n  ## code', result)
+        self.assertIn('\n---\n\n## Outside\nBody', result)
+
     def test_plain_headings_frontmatter_and_themes(self):
         text = '---\ntitle: Example\n---\nIntro\n## Slide\nBody'
         for theme in ('default', 'gaia', 'uncover'):
