@@ -83,6 +83,33 @@ class MarpCodeFenceTests(unittest.TestCase):
         self.assertIn('- ```python\n  ## code', result)
         self.assertIn('\n---\n\n## Outside\nBody', result)
 
+    def assert_two_slides(self, block):
+        result = MODULE.to_marp('# T\n\n' + block + '\n\n## One\nA\n\n## Two\nB', 'default')
+        self.assertIn(block, result)
+        self.assertIn('\n---\n\n## One\nA', result)
+        self.assertIn('\n---\n\n## Two\nB', result)
+        return result
+
+    def test_fence_on_list_continuation_line_ends_with_its_item(self):
+        for block in ['- Item\n\n  ```python\n  print(1)',
+                      '1. Item\n\n   ~~~text\n   ## comment',
+                      '- a\n  - b\n\n    ```python\n    ## comment',
+                      '- Item\nlazy continuation\n\n  ```python\n  print(1)']:
+            with self.subTest(block=block):
+                self.assert_two_slides(block)
+
+    def test_fence_after_a_finished_list_is_top_level(self):
+        result = self.assert_two_slides('- Item\n\nParagraph\n\n  ```md\n## Code\n  ```')
+        self.assertNotIn('\n---\n\n## Code', result)
+
+    def test_fence_markers_inside_raw_html_blocks_are_literal(self):
+        for block in ['<pre>\n```python\nprint(1)\n</pre>', '<!--\n```\n-->',
+                      '<div>\n~~~\n</div>', '<script>\n```\n</script>']:
+            with self.subTest(block=block):
+                self.assert_two_slides(block)
+        after = self.assert_two_slides('<!-- note -->\n```md\n## Code\n```')
+        self.assertNotIn('\n---\n\n## Code', after)
+
     def test_plain_headings_frontmatter_and_themes(self):
         text = '---\ntitle: Example\n---\nIntro\n## Slide\nBody'
         for theme in ('default', 'gaia', 'uncover'):

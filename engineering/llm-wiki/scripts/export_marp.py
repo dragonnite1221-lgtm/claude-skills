@@ -33,6 +33,38 @@ def strip_frontmatter(text: str) -> str:
     return FRONTMATTER_RE.sub("", text, count=1)
 
 
+LIST_ITEM_RE = re.compile(r"^( {0,3}(?:[-+*]|\d{1,9}[.)]))( *)(.*)$")
+THEMATIC_BREAK_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+BLOCK_START_RE = re.compile(r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$))")
+
+# CommonMark raw HTML block start conditions (types 1-6) and their end
+# conditions; None means the block ends at the next blank line.
+HTML_BLOCK_TAGS = (
+    "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|"
+    "details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|"
+    "h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|"
+    "noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|"
+    "thead|title|tr|track|ul"
+)
+HTML_BLOCKS = (
+    (re.compile(r"<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.I),
+     re.compile(r"</(?:pre|script|style|textarea)>", re.I)),
+    (re.compile(r"<!--"), re.compile(r"-->")),
+    (re.compile(r"<\?"), re.compile(r"\?>")),
+    (re.compile(r"<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"<!\[CDATA\["), re.compile(r"\]\]>")),
+    (re.compile(rf"</?(?:{HTML_BLOCK_TAGS})(?:[ \t]|/?>|$)", re.I), None),
+)
+# Type 7: a lone complete open or close tag (cannot interrupt a paragraph).
+HTML_TAG_LINE_RE = re.compile(
+    r"(?:<[A-Za-z][A-Za-z0-9-]*"
+    r"(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:[^\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*"
+    r"[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$"
+)
+HTML_UNTIL_BLANK = "blank"
+
+
 def _indent_width(line: str) -> int:
     """Leading-whitespace width in Markdown columns (tab stops every 4)."""
     width = 0
@@ -56,6 +88,37 @@ def _drop_columns(line: str, columns: int) -> str:
     return ""
 
 
+def _list_item(text: str):
+    """Return (content indent, text after the marker) if `text` opens a list item."""
+    match = LIST_ITEM_RE.match(text)
+    if not match or THEMATIC_BREAK_RE.match(text):
+        return None
+    lead, spaces, content = match[1], match[2], match[3]
+    if not content:
+        return len(lead) + 1, ""
+    if not spaces:
+        return None
+    # Five or more spaces after the marker start an indented code block.
+    width = len(lead) + (len(spaces) if len(spaces) <= 4 else 1)
+    return width, text[width:]
+
+
+def _html_block_start(text: str, after_paragraph: bool):
+    """Return (end condition, closed on this line) if `text` opens a raw HTML block."""
+    if _indent_width(text) > 3:
+        return None
+    body = text.lstrip(" ")
+    for start, end in HTML_BLOCKS:
+        match = start.match(body)
+        if match:
+            if end is None:
+                return HTML_UNTIL_BLANK, False
+            return end, bool(end.search(body, match.end()))
+    if not after_paragraph and HTML_TAG_LINE_RE.match(body):
+        return HTML_UNTIL_BLANK, False
+    return None
+
+
 def to_marp(text: str, theme: str) -> str:
     body = strip_frontmatter(text)
     # Turn each "## " into a new slide separator.
@@ -65,6 +128,9 @@ def to_marp(text: str, theme: str) -> str:
     out: list[str] = []
     seen_h1 = False
     fence = None
+    html = None  # end condition of the open raw HTML block, if any
+    lists: list[int] = []  # content indents of the enclosing list items
+    after_paragraph = False  # previous line was paragraph text (lazy continuation)
     for index, line in enumerate(lines):
         source = first_line if index == 0 else line
         if fence:
@@ -79,13 +145,51 @@ def to_marp(text: str, theme: str) -> str:
                 if closer and closer[1][0] == fence[0] and len(closer[1]) >= fence[1] and not closer[2].strip(" \t"):
                     fence = None
                 continue
-        # Openers may follow a list marker (e.g. "- ```python"); remember the
-        # item's content indent so the indented closer is matched to them.
-        marker = re.match(r"^((?: {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})?)( {0,3})(`{3,}|~{3,})(.*)$", source)
-        if marker and (marker[3][0] == "~" or "`" not in marker[4]):
-            fence = (marker[3][0], len(marker[3]), len(marker[1]))
+        if not source.strip():
+            if html is HTML_UNTIL_BLANK:
+                html = None
+            after_paragraph = False
             out.append(line)
             continue
+        if html is None:
+            # Leave the list items this line is not indented into, unless it is a
+            # lazy continuation of the item's paragraph.
+            width = _indent_width(source)
+            lazy = after_paragraph and not (
+                BLOCK_START_RE.match(source) or THEMATIC_BREAK_RE.match(source)
+                or _html_block_start(source, True)
+            )
+            while lists and width < lists[-1] and not lazy:
+                lists.pop()
+            context = lists[-1] if lists else 0
+            rest = _drop_columns(source, context)
+            item = _list_item(rest)
+            if item:
+                lists.append(context + item[0])
+                context += item[0]
+                rest = item[1]
+            # Openers may follow a list marker (e.g. "- ```python") or sit on an
+            # item's continuation line; remember the item's content indent so the
+            # indented closer is matched and leaving the item ends the fence.
+            opener = FENCE_RE.match(rest)
+            if opener and (opener[2][0] == "~" or "`" not in opener[3]):
+                fence = (opener[2][0], len(opener[2]), context)
+                after_paragraph = False
+                out.append(line)
+                continue
+            if not item:
+                started = _html_block_start(rest, after_paragraph)
+                if started:
+                    html = None if started[1] else started[0]
+                    after_paragraph = False
+                    out.append(line)
+                    continue
+            after_paragraph = not (line.startswith("#") or THEMATIC_BREAK_RE.match(source))
+        else:
+            # Markdown fences are not recognised inside a raw HTML block.
+            if html is not HTML_UNTIL_BLANK and html.search(source):
+                html = None
+            after_paragraph = False
         if line.startswith("# ") and not seen_h1:
             out.append(line)
             out.append("")
