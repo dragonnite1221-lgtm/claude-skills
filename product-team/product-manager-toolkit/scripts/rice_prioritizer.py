@@ -320,10 +320,10 @@ def main():
     elif args.output == 'csv':
         # Output prioritized features as CSV
         if prioritized:
-            keys = prioritized[0].keys()
-            print(','.join(keys))
-            for feature in prioritized:
-                print(','.join(str(feature.get(k, '')) for k in keys))
+            getattr(sys.stdout, "reconfigure", lambda **_: None)(newline="")  # csv.writer emits its own \r\n
+            writer = csv.DictWriter(sys.stdout, fieldnames=prioritized[0].keys())
+            writer.writeheader()
+            writer.writerows(prioritized)
     else:
         print(format_output(prioritized, analysis, roadmap))
 
