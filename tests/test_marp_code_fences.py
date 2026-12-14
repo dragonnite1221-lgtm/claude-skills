@@ -110,6 +110,39 @@ class MarpCodeFenceTests(unittest.TestCase):
         after = self.assert_two_slides('<!-- note -->\n```md\n## Code\n```')
         self.assertNotIn('\n---\n\n## Code', after)
 
+    def test_headings_inside_raw_html_blocks_are_literal(self):
+        for block in ['<pre>\n## Not a slide\n# Not a title\n</pre>', '<!--\n## Hidden\n-->',
+                      '<div>\n## Inside div\n</div>']:
+            with self.subTest(block=block):
+                result = self.assert_two_slides(block)
+                self.assertNotIn('\n---\n\n## Not', result)
+                self.assertNotIn('\n---\n\n## Hidden', result)
+                self.assertNotIn('\n---\n\n## Inside', result)
+
+    def test_list_item_html_block_ends_with_its_item(self):
+        for block in ['- Item\n  <div>note</div>\n```python\n## Code\n```',
+                      '- Item\n  <pre>\n  note\n```python\n## Code\n```']:
+            with self.subTest(block=block):
+                result = self.assert_two_slides(block)
+                self.assertNotIn('\n---\n\n## Code', result)
+
+    def test_non_paragraph_list_lines_take_no_lazy_continuation(self):
+        for block in ['- # Heading\nParagraph\n  ```md\n## Code\n  ```',
+                      '-\nParagraph\n  ```md\n## Code\n  ```',
+                      '- <div>note</div>\nParagraph\n  ```md\n## Code\n  ```']:
+            with self.subTest(block=block):
+                result = self.assert_two_slides(block)
+                self.assertNotIn('\n---\n\n## Code', result)
+
+    def test_tab_after_list_indent_expands_from_its_original_column(self):
+        # "  \t```" sits two columns into a "- " item: a fence there, so the item's
+        # code is not a paragraph and the column-0 line after it leaves the list.
+        for block in ['- Item\n\n  \t```md\n  code\nParagraph\n  ```md\n## Code\n  ```',
+                      '1. Item\n\n   \t~~~\n   code\nParagraph\n   ```md\n## Code\n   ```']:
+            with self.subTest(block=block):
+                result = self.assert_two_slides(block)
+                self.assertNotIn('\n---\n\n## Code', result)
+
     def test_plain_headings_frontmatter_and_themes(self):
         text = '---\ntitle: Example\n---\nIntro\n## Slide\nBody'
         for theme in ('default', 'gaia', 'uncover'):
